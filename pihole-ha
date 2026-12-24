@@ -1853,11 +1853,22 @@ _write_nodes_gen() {
 # One DNS query, but it lands in Pi-hole's own query log, so running it every
 # CHECK_INTERVAL (3s on some clusters) would add thousands of entries a day for
 # nothing. A blocklist does not empty itself between minutes.
+#
+# Both knobs are read from nodes.conf / the environment, the same way
+# VIP_PROBE_EVERY is, so they can be tuned per node without editing the script.
+# BLOCKING_EVERY is the minimum seconds between runs (default 1800 = 30 minutes;
+# a blocklist does not stop filtering on a seconds timescale). The canary is
+# opt-in: it only runs when BLOCKING_ENABLE=true; otherwise no DNS lookups are
+# issued and the state stays "unknown". Manual diagnostics (pihole-ha-debug)
+# still run the check on demand.
 BLOCKING_STATE="unknown"
 BLOCKING_WHY=""
 BLOCKING_NEXT=0
-BLOCKING_EVERY=60
+BLOCKING_EVERY="${BLOCKING_EVERY:-1800}"
+[[ "$BLOCKING_EVERY" =~ ^[0-9]+$ ]] || BLOCKING_EVERY=1800
+BLOCKING_ENABLE="${BLOCKING_ENABLE:-false}"
 update_blocking_state() {
+    [[ "$BLOCKING_ENABLE" == "true" ]] || return 0  # opt-in: only run when explicitly enabled; else state stays "unknown"
     local now="$EPOCHSECONDS"
     (( now < BLOCKING_NEXT )) && return 0
     BLOCKING_NEXT=$(( now + BLOCKING_EVERY ))

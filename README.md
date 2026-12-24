@@ -4,6 +4,11 @@ DHCP high availability and config sync for a Pi-hole cluster. Automatic failover
 
 > **Unofficial third-party project.** pihole-ha is an independent, community-built add-on. It is **not** affiliated with, endorsed by, or sponsored by the Pi-hole project or Pi-hole LLC. Pi-hole® is a registered trademark of Pi-hole LLC. This project uses Pi-hole's supported interfaces (`pihole-FTL --config`, the admin page) but ships no Pi-hole code and is maintained separately. Use at your own risk.
 
+> [!NOTE]
+> ***thezedt***: This fork is modified to turn off the default blocking checks that run about every minute, as reported at [#13](https://github.com/RamSet/pihole-ha-cluster/issues/13)
+> 
+> For me these checks fill up `pihole`'s logs with blocked queries to the first three blocked domains from the local lists and make the `pihole` host itself the primary query source.
+
 **Version history:** see [CHANGELOG.md](CHANGELOG.md).
 
 ## Deployment Modes
@@ -171,6 +176,8 @@ Nodes in `HA_NODES` can optionally include a `:PORT` suffix for the Pi-hole web 
 | `ACTIVATE_AFTER` | integer | `2` | Consecutive failed checks before a standby takes over (the last node waits +2 to avoid a tie). Lower = faster failover, higher = ignores brief blips |
 | `DEACTIVATE_AFTER` | integer | `3` | Consecutive healthy checks before a standby yields back to a recovered primary |
 | `HEALTH_TIMEOUT` | seconds | `2` | Per-check timeout for ping / DNS:53 / API, and for the blocking canary's lookups |
+| `BLOCKING_EVERY` | seconds | `1800` | Minimum seconds between blocking-canary runs (default ~30 min). Each run checks 3 domains from the node's own gravity against `127.0.0.1` - raise it for a quieter log. |
+| `BLOCKING_ENABLE` | bool | `false` | Opt-in: the blockin-canary only runs when set to `true`. Leave unset/`false` to skip its DNS lookups entirely (state stays `unknown`, raises no alerts). |
 | `STANDBY_ONLY` | bool | `false` | This node never takes over DHCP or the VIP, whatever the peers look like, in every mode including DNS-only. Releases both if it already holds them. Re-read every round, so it can be set or lifted without a restart — use it to bring a node up quietly, or to calm a cluster that is already fighting. The installer sets it automatically on a node that could not register with the cluster |
 | `AUTH_TIMEOUT` | seconds | `10` | How long to allow for a peer login. Pi-hole hashes the app password deliberately slowly, so a 1-core Pi can need well over 5s. Raise this if the log reports a login timeout |
 | `VIP_PROBE_EVERY` | seconds | `10` | How often a standby that has yielded the VIP checks, with two ARP packets, that something still answers for it — this is what catches a VIP no node is holding, within about 30s. Raise it for a quieter LAN at the cost of slower detection; `0` disables the check and the detection with it |
@@ -472,8 +479,8 @@ check. This is the state a double gravity rebuild leaves, and a cluster can
 propagate it: a wiped `gravity.db` is a valid file with a new content hash, so it
 outranks the good copy a standby holds.
 
-**On each node, once a minute:** three domains are sampled from that node's own
-blocklist and looked up locally.
+**On each node, every `BLOCKING_EVERY` seconds (default 1800 = ~30 minutes):** three domains are sampled from that node's own
+blocklist and looked up locally. The canary is opt-in: set `BLOCKING_ENABLE=true` in `nodes.conf` to enable the lookups (off by default).
 
 | State | Meaning |
 |---|---|
